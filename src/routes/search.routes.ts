@@ -13,13 +13,17 @@ import { authMiddleware, adminMiddleware } from '../middleware/auth.middleware';
 
 const router = Router();
 
+function escapeRegex(input: string): string {
+  return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 router.get('/', async (req: Request, res: Response) => {
   try {
     const { q, sessionId } = req.query;
     const query = String(q || '').trim();
     if (!query) return res.json({ success: true, data: { services: [], products: [], blogs: [] } });
 
-    const regex = { $regex: query, $options: 'i' };
+    const regex = { $regex: escapeRegex(query), $options: 'i' };
     const [services, products, blogs] = await Promise.all([
       Service.find({ isActive: true, $or: [{ 'title.en': regex }, { 'title.hi': regex }, { category: regex }] }).limit(8),
       Product.find({ isActive: true, $or: [{ 'name.en': regex }, { 'name.hi': regex }, { category: regex }] }).limit(8),
@@ -27,7 +31,7 @@ router.get('/', async (req: Request, res: Response) => {
     ]);
 
     const totalResults = services.length + products.length + blogs.length;
-    SearchLog.create({ query, results: totalResults, sessionId: sessionId || undefined }).catch(() => {});
+    SearchLog.create({ query: query.toLowerCase(), results: totalResults, sessionId: sessionId || undefined }).catch(() => {});
 
     res.json({ success: true, data: { services, products, blogs } });
   } catch (error: any) {

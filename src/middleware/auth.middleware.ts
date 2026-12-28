@@ -37,7 +37,7 @@ export const optionalAuth = async (req: AuthRequest, res: Response, next: NextFu
     if (token) {
       const decoded = jwt.verify(token, process.env.JWT_SECRET as string) as any;
       const user = await User.findById(decoded.id).select('-password');
-      if (user) req.user = user;
+      if (user && user.isActive) req.user = user;
     }
   } catch (error) {}
   next();

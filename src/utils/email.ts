@@ -44,10 +44,11 @@ async function sendViaResend(options: EmailOptions): Promise<EmailResult> {
 }
 
 async function sendViaSmtp(options: EmailOptions): Promise<EmailResult> {
+  const smtpPort = parseInt(env.SMTP_PORT || '587', 10);
   const transporter = nodemailer.createTransport({
     host: env.SMTP_HOST || 'smtp.gmail.com',
-    port: parseInt(env.SMTP_PORT || '587'),
-    secure: false,
+    port: smtpPort,
+    secure: smtpPort === 465,
     auth: { user: env.SMTP_USER, pass: env.SMTP_PASS },
   });
   const info = await transporter.sendMail({
@@ -88,9 +89,23 @@ export const sendEmail = async (options: EmailOptions): Promise<EmailResult> => 
   }
 };
 
+function escapeHtml(val: unknown): string {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export const bookingConfirmationEmail = (name: string, serviceName: string, bookingId: string, amount: number): string => {
   const supportPhone = process.env.SUPPORT_WHATSAPP || process.env.SUPPORT_PHONE || '+91 91110 36751';
   const websiteUrl = process.env.FRONTEND_URL || 'https://vastuarya.com';
+  const safeName = escapeHtml(name);
+  const safeService = escapeHtml(serviceName);
+  const safeBookingId = escapeHtml(bookingId);
+  const safeAmount = escapeHtml(amount);
+  const safeSupportPhone = escapeHtml(supportPhone);
   return `
     <!DOCTYPE html>
     <html>
@@ -102,15 +117,15 @@ export const bookingConfirmationEmail = (name: string, serviceName: string, book
           <p style="color: rgba(255,255,255,0.9); margin: 8px 0 0;">Booking Confirmed!</p>
         </div>
         <div style="padding: 30px;">
-          <h2 style="color: #1A0A00;">Namaste ${name}!</h2>
-          <p style="color: #5C3D1E; line-height: 1.6;">Your booking for <strong>${serviceName}</strong> has been confirmed.</p>
+          <h2 style="color: #1A0A00;">Namaste ${safeName}!</h2>
+          <p style="color: #5C3D1E; line-height: 1.6;">Your booking for <strong>${safeService}</strong> has been confirmed.</p>
           <div style="background: #FFF8F0; border-left: 4px solid #FF6B00; padding: 16px; border-radius: 8px; margin: 20px 0;">
-            <p style="margin: 4px 0; color: #1A0A00;"><strong>Booking ID:</strong> ${bookingId}</p>
-            <p style="margin: 4px 0; color: #1A0A00;"><strong>Service:</strong> ${serviceName}</p>
-            <p style="margin: 4px 0; color: #1A0A00;"><strong>Amount Paid:</strong> &#8377;${amount}</p>
+            <p style="margin: 4px 0; color: #1A0A00;"><strong>Booking ID:</strong> ${safeBookingId}</p>
+            <p style="margin: 4px 0; color: #1A0A00;"><strong>Service:</strong> ${safeService}</p>
+            <p style="margin: 4px 0; color: #1A0A00;"><strong>Amount Paid:</strong> &#8377;${safeAmount}</p>
           </div>
           <p style="color: #5C3D1E;">Our expert Dr. PPS Tomar will contact you within 24 hours to schedule your consultation.</p>
-          <p style="color: #5C3D1E;">For any questions, contact support: <strong>${supportPhone}</strong></p>
+          <p style="color: #5C3D1E;">For any questions, contact support: <strong>${safeSupportPhone}</strong></p>
           <div style="margin: 24px 0; text-align: center;">
             <a href="https://wa.me/${supportPhone.replace(/[^0-9]/g,'')}" style="display: inline-block; background: #25D366; color: white; padding: 12px 28px; border-radius: 8px; text-decoration: none; font-weight: bold;">Chat with Support</a>
           </div>

@@ -23,6 +23,7 @@ export interface SmsResult {
   provider: SmsProvider;
   messageId?: string;
   error?: string;
+  retryable?: boolean;
 }
 
 function pickProvider(): SmsProvider {
@@ -83,7 +84,7 @@ async function sendViaMsg91(phone: string, message: string): Promise<SmsResult> 
   });
   const data: any = await res.json().catch(() => ({}));
   if (!res.ok || data?.type === 'error') {
-    return { ok: false, provider: 'msg91', error: data?.message || res.statusText };
+    return { ok: false, provider: 'msg91', error: data?.message || res.statusText, retryable: res.status >= 500 };
   }
   return { ok: true, provider: 'msg91', messageId: data?.request_id || data?.message || undefined };
 }
@@ -109,7 +110,7 @@ async function sendViaTwilio(phone: string, message: string): Promise<SmsResult>
   });
   const data: any = await res.json().catch(() => ({}));
   if (!res.ok) {
-    return { ok: false, provider: 'twilio', error: data?.message || res.statusText };
+    return { ok: false, provider: 'twilio', error: data?.message || res.statusText, retryable: res.status >= 500 };
   }
   return { ok: true, provider: 'twilio', messageId: data?.sid };
 }
@@ -125,10 +126,8 @@ export async function sendSMS(phone: string, message: string): Promise<SmsResult
   try {
     const attempt = provider === 'msg91' ? sendViaMsg91 : sendViaTwilio;
     let result = await attempt(phone, message);
-    // One transient retry on non-ok responses (both providers are
-    // idempotent enough for this — worst case is a duplicate SMS,
-    // which is preferable to a lost one).
-    if (!result.ok) {
+    // One transient retry on 5xx responses only (avoid retrying 4xx client errors).
+    if (!result.ok && result.retryable) {
       con.warn(`[SMS] ${provider} first attempt failed (${result.error}), retrying once...`);
       await new Promise(r => setTimeout(r, 800));
       result = await attempt(phone, message);

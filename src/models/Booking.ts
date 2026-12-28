@@ -180,7 +180,7 @@ BookingSchema.pre('save', function (next) {
   const doc = this as unknown as IBooking;
   const statusUntouched =
     !doc.isModified('paymentStatus') && !doc.isModified('bookingStatus');
-  if (statusUntouched) {
+  if ((doc.isNew || doc.isModified('status')) && statusUntouched) {
     switch (doc.status) {
       case 'pending':
         doc.paymentStatus = 'pending';

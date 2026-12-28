@@ -47,7 +47,7 @@ const DEFAULTS: Record<string, any> = {
 router.get('/', async (req: Request, res: Response) => {
   try {
     const Model = getConfigModel();
-    let doc = await Model.findOne({ _singleton: 'main' });
+    let doc: any = await Model.findOne({ _singleton: 'main' }).lean();
     if (!doc) doc = await Model.create({ _singleton: 'main', data: DEFAULTS });
     const merged = { ...DEFAULTS, ...(doc.data || {}) };
     res.json({ success: true, data: merged });
@@ -68,9 +68,11 @@ router.put('/', authMiddleware, adminMiddleware, async (req: Request, res: Respo
     }
 
     const Model = getConfigModel();
+    const existing: any = await Model.findOne({ _singleton: 'main' }).lean();
+    const nextData = { ...DEFAULTS, ...(existing?.data || {}), ...filtered };
     const doc = await Model.findOneAndUpdate(
       { _singleton: 'main' },
-      { $set: { data: { ...DEFAULTS, ...filtered } } },
+      { $set: { data: nextData } },
       { new: true, upsert: true }
     );
     const merged = { ...DEFAULTS, ...(doc?.data || {}) };

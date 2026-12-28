@@ -9,8 +9,10 @@ export const getAllProducts = async (req: Request, res: Response) => {
     if (category) filter.category = category;
     if (isFeatured) filter.isFeatured = isFeatured === 'true';
     if (isNewLaunch) filter.isNewLaunch = isNewLaunch === 'true';
-    const products = await Product.find(filter).sort(sort as string).limit(Number(limit)).skip((Number(page) - 1) * Number(limit));
-    const total = await Product.countDocuments(filter);
+    const [products, total] = await Promise.all([
+      Product.find(filter).sort(sort as string).limit(Number(limit)).skip((Number(page) - 1) * Number(limit)).lean(),
+      Product.countDocuments(filter),
+    ]);
     res.json({ success: true, data: products, total, page: Number(page) });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
@@ -19,9 +21,9 @@ export const getAllProducts = async (req: Request, res: Response) => {
 
 export const getProductBySlug = async (req: Request, res: Response) => {
   try {
-    const product = await Product.findOne({ slug: req.params.slug, isActive: true });
+    const product = await Product.findOne({ slug: req.params.slug, isActive: true }).lean();
     if (!product) return res.status(404).json({ success: false, message: 'Product not found' });
-    const related = await Product.find({ category: product.category, _id: { $ne: product._id }, isActive: true }).limit(4);
+    const related = await Product.find({ category: product.category, _id: { $ne: product._id }, isActive: true }).limit(4).lean();
     res.json({ success: true, data: product, related });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
@@ -63,8 +65,10 @@ export const getAdminProducts = async (req: Request, res: Response) => {
     const { page = 1, limit = 20, category } = req.query;
     const filter: any = {};
     if (category) filter.category = category;
-    const products = await Product.find(filter).sort('-createdAt').limit(Number(limit)).skip((Number(page) - 1) * Number(limit));
-    const total = await Product.countDocuments(filter);
+    const [products, total] = await Promise.all([
+      Product.find(filter).sort('-createdAt').limit(Number(limit)).skip((Number(page) - 1) * Number(limit)).lean(),
+      Product.countDocuments(filter),
+    ]);
     res.json({ success: true, data: products, total });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });

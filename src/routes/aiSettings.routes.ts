@@ -36,7 +36,7 @@ router.get('/public', async (_req: Request, res: Response) => {
   }
 });
 
-router.get('/', async (req: Request, res: Response) => {
+router.get('/', authMiddleware, adminMiddleware, async (req: Request, res: Response) => {
   try {
     let settings = await AISettings.findOne();
     if (!settings) settings = await AISettings.create({});

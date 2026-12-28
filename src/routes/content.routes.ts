@@ -1,6 +1,6 @@
 /// <reference types="node" />
 /**
- * content.routes.ts — 73,000+ everywhere (was 45,000+)
+ * content.routes.ts — 84,000+ everywhere (was 45,000+)
  */
 import { Router, Request, Response } from 'express';
 import mongoose from 'mongoose';
@@ -26,12 +26,12 @@ const DEFAULT_CONTENT: Record<string, Record<string, any>> = {
     hero: {
       title1: 'Transform Your Space',
       title2: 'Transform Your Life',
-      subtitle: 'IVAF Certified Vastu Expert — 73,000+ Clients Transformed',
+      subtitle: 'IVAF Certified Vastu Expert — 84,000+ Clients Transformed',
       cta1: 'Book Consultation',
       cta2: 'Explore Services',
       badge: "India's #1 Vastu Consultancy",
     },
-    stats: { clients: '73,000+', experience: '15+', services: '50+', cities: '200+' },
+    stats: { clients: '84,000+', experience: '15+', services: '50+', cities: '200+' },
     cta: {
       title: 'Start Your Vastu Journey Today',
       subtitle: 'Book a personal consultation with Dr. PPS Tomar',
@@ -52,7 +52,7 @@ const DEFAULT_CONTENT: Record<string, Record<string, any>> = {
     },
     seo: {
       title: "Vastu Arya — India's Premier Vastu Consultancy by Dr. PPS Tomar",
-      description: 'IVAF Certified Vastu Shastra, Astrology & Gemology expert. 73,000+ clients transformed. Book your consultation today.',
+      description: 'IVAF Certified Vastu Shastra, Astrology & Gemology expert. 84,000+ clients transformed. Book your consultation today.',
     },
     footer: {
       tagline: 'Transforming Lives Through Ancient Wisdom',

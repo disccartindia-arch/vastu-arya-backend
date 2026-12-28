@@ -265,14 +265,27 @@ export async function seedDatabase() {
 
   try {
     const User = (await import('../models/User')).default;
-    const bcrypt = await import('bcryptjs');
-    const adminEmail = (process as any).env.ADMIN_EMAIL || 'Vastuarya@Admin.com';
+    const adminEmail = ((process as any).env.ADMIN_EMAIL || 'Vastuarya@Admin.com').trim().toLowerCase();
     const adminPass  = (process as any).env.ADMIN_PASSWORD || 'Admin@2407@';
     const existing = await User.findOne({ email: adminEmail });
     if (!existing) {
-      const hashed = await bcrypt.default.hash(adminPass, 12);
-      await User.create({ name: 'Vastu Arya Admin', email: adminEmail, password: hashed, phone: '+91-7000343804', role: 'admin', isActive: true });
+      // UserSchema.pre('save') hashes the password automatically — passing a
+      // pre-hashed string here would double-hash and break admin login.
+      await User.create({ name: 'Vastu Arya Admin', email: adminEmail, password: adminPass, phone: '+91-7000343804', role: 'admin', isActive: true });
       con.log('[Seed] Admin user created');
     }
   } catch (e) { con.error('[Seed] Admin error:', e); }
+}
+
+if (require.main === module) {
+  mongoose.connect(MONGO_URI)
+    .then(async () => {
+      await seedDatabase();
+      await mongoose.disconnect();
+      process.exit(0);
+    })
+    .catch((err) => {
+      (console as any).error('[Seed] MongoDB connection error:', err.message);
+      process.exit(1);
+    });
 }

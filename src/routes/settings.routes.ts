@@ -4,11 +4,11 @@ import {
   getPopups, createPopup, updatePopup, deletePopup,
   getSliders, getAllSliders, createSlider, updateSlider, deleteSlider,
 } from '../controllers/settings.controller';
-import { authMiddleware, adminMiddleware } from '../middleware/auth.middleware';
+import { authMiddleware, adminMiddleware, optionalAuth } from '../middleware/auth.middleware';
 
 const router = Router();
 
-router.get('/', getSettings);
+router.get('/', optionalAuth, getSettings);
 router.put('/', authMiddleware, adminMiddleware, updateSettings);
 
 router.get('/popups', getPopups);

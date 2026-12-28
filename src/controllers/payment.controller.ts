@@ -56,12 +56,13 @@ const getRazorpay = () => new Razorpay({
 export const createOrder = async (req: Request, res: Response) => {
   try {
     const { amount, currency = 'INR', type = 'product' } = req.body;
-    if (!amount || amount < 1) {
+    const numericAmount = Number(amount);
+    if (!Number.isFinite(numericAmount) || numericAmount < 1) {
       return res.status(400).json({ success: false, message: 'Invalid amount' });
     }
     const razorpay = getRazorpay();
     const razorpayOrder = await razorpay.orders.create({
-      amount: Math.round(amount * 100),
+      amount: Math.round(numericAmount * 100),
       currency,
       receipt: `rcpt_${uuidv4().replace(/-/g, '').substr(0, 16)}`,
       notes: { type },
@@ -80,6 +81,15 @@ export const createOrder = async (req: Request, res: Response) => {
 
 function hmacSha256(secret: string, payload: string): string {
   return crypto.createHmac('sha256', secret).update(payload).digest('hex');
+}
+
+function timingSafeEqualHex(a: string, b: string): boolean {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  try {
+    return crypto.timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex'));
+  } catch {
+    return false;
+  }
 }
 
 async function writeVerifiedAudit(opts: {
@@ -136,12 +146,12 @@ export const verifyPayment = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ success: false, message: 'Missing Razorpay verification fields.' });
     }
 
-    // HMAC verify — unchanged.
+    // HMAC verify — constant-time comparison.
     const expectedSignature = hmacSha256(
       process.env.RAZORPAY_KEY_SECRET as string,
       `${razorpay_order_id}|${razorpay_payment_id}`,
     );
-    if (expectedSignature !== razorpay_signature) {
+    if (!timingSafeEqualHex(expectedSignature, razorpay_signature)) {
       return res.status(400).json({ success: false, message: 'Payment verification failed' });
     }
 
@@ -152,6 +162,9 @@ export const verifyPayment = async (req: AuthRequest, res: Response) => {
     // client retry, browser back button, our own webhook firing after
     // verify. We short-circuit to the existing document.
     if (type === 'booking' || type === 'service') {
+      if (!orderData || !orderData.name || !orderData.phone) {
+        return res.status(400).json({ success: false, message: 'Missing booking orderData.' });
+      }
       const existing = await Booking.findOne({ paymentId: razorpay_payment_id });
       if (existing) {
         return res.json({
@@ -228,6 +241,9 @@ export const verifyPayment = async (req: AuthRequest, res: Response) => {
     }
 
     if (type === 'product') {
+      if (!orderData || !orderData.customerInfo || !Array.isArray(orderData.items)) {
+        return res.status(400).json({ success: false, message: 'Missing product orderData.' });
+      }
       const existing = await Order.findOne({ paymentId: razorpay_payment_id });
       if (existing) {
         return res.json({
@@ -324,7 +340,7 @@ export const razorpayWebhook = async (req: Request, res: Response) => {
     const rawBuf: Buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(String(req.body || ''));
     const rawStr = rawBuf.toString('utf8');
     const expected = hmacSha256(secret, rawStr);
-    if (expected !== signature) {
+    if (!timingSafeEqualHex(expected, signature)) {
       con.warn('[Webhook] signature mismatch — refusing to process.');
       return res.status(401).json({ success: false, message: 'Invalid webhook signature.' });
     }
@@ -384,10 +400,12 @@ export const razorpayWebhook = async (req: Request, res: Response) => {
       const errorDescr   = paymentEntity.error_description || paymentEntity.error_reason || '';
 
       // If we happen to have a booking linked by rzpOrderId (rare,
-      // usually not created until verify succeeds), mark it cancelled.
+      // usually not created until verify succeeds), mark it cancelled
+      // only if it hasn't already been verified/paid.
       if (rzpOrderId) {
         const bk = await Booking.findOne({ razorpayOrderId: rzpOrderId });
-        if (bk) {
+        if (bk && bk.paymentStatus !== 'verified' && bk.status !== 'paid') {
+          bk.status = 'cancelled';
           bk.bookingStatus = 'cancelled';
           bk.paymentStatus = 'rejected';
           await bk.save();

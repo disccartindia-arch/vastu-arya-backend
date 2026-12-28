@@ -4,7 +4,7 @@ import Testimonial from '../models/Testimonial';
 
 export const getHomepageSettings = async (req: Request, res: Response) => {
   try {
-    let settings = await HomepageSettings.findOne();
+    let settings: any = await HomepageSettings.findOne().lean();
     if (!settings) settings = await HomepageSettings.create({});
     res.json({ success: true, data: settings });
   } catch (error: any) {
@@ -23,7 +23,7 @@ export const updateHomepageSettings = async (req: Request, res: Response) => {
 
 export const getThemeSettings = async (req: Request, res: Response) => {
   try {
-    let settings = await HomepageSettings.findOne();
+    let settings: any = await HomepageSettings.findOne().select('themeSettings').lean();
     if (!settings) settings = await HomepageSettings.create({});
     res.json({ success: true, data: settings.themeSettings || {} });
   } catch (error: any) {
@@ -48,7 +48,7 @@ export const getTestimonials = async (req: Request, res: Response) => {
   try {
     const filter: any = {};
     if (req.query.isActive !== undefined) filter.isActive = req.query.isActive === 'true';
-    const testimonials = await Testimonial.find(filter).sort('order');
+    const testimonials = await Testimonial.find(filter).sort('order').lean();
     res.json({ success: true, data: testimonials });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });

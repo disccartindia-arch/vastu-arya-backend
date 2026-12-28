@@ -107,6 +107,29 @@ app.use('/api', generalLimiter);
 app.get('/health', (req, res) => res.json({ success: true, status: 'ok', timestamp: new Date().toISOString() }));
 app.get('/api/health', (req, res) => res.json({ success: true, status: 'ok', timestamp: new Date().toISOString() }));
 
+// Public cache headers for unauthenticated read-only catalog/config endpoints
+const CACHEABLE_PUBLIC_PREFIXES = [
+  '/api/services',
+  '/api/products',
+  '/api/homepage/settings',
+  '/api/homepage/testimonials',
+  '/api/settings/sliders',
+  '/api/config',
+  '/api/content',
+];
+app.use((req, res, next) => {
+  if (
+    req.method === 'GET' &&
+    !req.headers.authorization &&
+    CACHEABLE_PUBLIC_PREFIXES.some(prefix => req.path.startsWith(prefix)) &&
+    !req.path.includes('/admin') &&
+    !req.path.endsWith('/all')
+  ) {
+    res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+  }
+  next();
+});
+
 // Most-specific-prefix mounts first — see file header.
 app.use('/api/bookings/status', bookingStatusRoutes);
 app.use('/api/account/claim', accountClaimRoutes); // NEW

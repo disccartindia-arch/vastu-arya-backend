@@ -1,13 +1,18 @@
 import { Request, Response } from 'express';
+import { AuthRequest } from '../middleware/auth.middleware';
 import SiteSettings, { ISiteSettings } from '../models/SiteSettings';
 import Popup from '../models/Popup';
 import Slider from '../models/Slider';
 
-export const getSettings = async (req: Request, res: Response) => {
+export const getSettings = async (req: AuthRequest, res: Response) => {
   try {
     let settings = await SiteSettings.findOne();
     if (!settings) settings = await SiteSettings.create({});
-    res.json({ success: true, data: settings });
+    const data: any = settings.toObject ? settings.toObject() : { ...settings };
+    if (req.user?.role !== 'admin') {
+      delete data.smtpConfig;
+    }
+    res.json({ success: true, data });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -24,6 +29,12 @@ export const updateSettings = async (req: Request, res: Response) => {
     for (const key of ALLOWED) {
       if (req.body[key] !== undefined) (update as any)[key] = req.body[key];
     }
+    if (update.smtpConfig && !update.smtpConfig.pass) {
+      const existing = await SiteSettings.findOne().select('smtpConfig').lean();
+      if (existing?.smtpConfig?.pass) {
+        update.smtpConfig = { ...update.smtpConfig, pass: existing.smtpConfig.pass };
+      }
+    }
     const settings = await SiteSettings.findOneAndUpdate({}, update, { new: true, upsert: true, runValidators: true });
     res.json({ success: true, message: 'Settings updated', data: settings });
   } catch (error: any) {
@@ -36,7 +47,7 @@ export const getPopups = async (req: Request, res: Response) => {
     const { isActive } = req.query;
     const filter: any = {};
     if (isActive !== undefined) filter.isActive = isActive === 'true';
-    const popups = await Popup.find(filter).sort('-createdAt');
+    const popups = await Popup.find(filter).sort('-createdAt').lean();
     res.json({ success: true, data: popups });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
@@ -72,7 +83,7 @@ export const deletePopup = async (req: Request, res: Response) => {
 
 export const getSliders = async (req: Request, res: Response) => {
   try {
-    const sliders = await Slider.find({ isActive: true }).sort('sortOrder');
+    const sliders = await Slider.find({ isActive: true }).sort('sortOrder').lean();
     res.json({ success: true, data: sliders });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });

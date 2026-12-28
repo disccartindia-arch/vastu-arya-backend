@@ -240,6 +240,9 @@ export const verifyUpiPayment = async (req: AuthRequest, res: Response) => {
     if (payment.status === 'PAID') {
       return res.status(400).json({ success: false, message: 'Payment already verified.' });
     }
+    if (payment.status !== 'UPI_PENDING') {
+      return res.status(400).json({ success: false, message: `Cannot verify a payment with status: ${payment.status}` });
+    }
 
     const adminIdentity = req.user?.name || req.user?.email || 'admin';
 
@@ -307,10 +310,23 @@ export const rejectUpiPayment = async (req: AuthRequest, res: Response) => {
     payment.adminNotes = resolvedNotes;
     await payment.save();
 
+    const rejectNote = adminNotes || 'UPI payment rejected by admin.';
     if (payment.bookingId) {
-      await Booking.findByIdAndUpdate(payment.bookingId, { status: 'cancelled', notes: adminNotes || 'UPI payment rejected by admin.' });
+      const booking = await Booking.findById(payment.bookingId);
+      if (booking) {
+        booking.status = 'cancelled';
+        booking.paymentStatus = 'rejected';
+        booking.bookingStatus = 'cancelled';
+        booking.notes = rejectNote;
+        await booking.save();
+      }
     } else if (payment.orderId) {
-      await Order.findByIdAndUpdate(payment.orderId, { status: 'cancelled', notes: adminNotes || 'UPI payment rejected by admin.' });
+      const order = await Order.findById(payment.orderId);
+      if (order) {
+        order.status = 'cancelled';
+        order.notes = rejectNote;
+        await order.save();
+      }
     }
 
     await logAudit({
