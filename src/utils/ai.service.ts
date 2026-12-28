@@ -136,7 +136,8 @@ async function _callEmergent(
 async function _callGemini(systemPrompt: string, userMessage: string, attempt = 1): Promise<string> {
   const apiKey = getGeminiKey();
   if (!apiKey) throw new Error('Gemini key not configured');
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
+  const model = env.GEMINI_MODEL || 'gemini-2.0-flash';
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -149,6 +150,24 @@ async function _callGemini(systemPrompt: string, userMessage: string, attempt = 
   if (!res.ok) {
     const err: any = await res.json().catch(() => ({}));
     const msg = `Gemini ${res.status}: ${err?.error?.message || res.statusText}`;
+    if (res.status === 404 && !env.GEMINI_MODEL && model === 'gemini-2.0-flash' && attempt === 1) {
+      con.warn('[AI] gemini-2.0-flash returned 404, trying gemini-2.5-flash...');
+      const fbUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+      const fbRes = await fetch(fbUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: userMessage }] }],
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          generationConfig: { temperature: 0.7, maxOutputTokens: 1400 },
+        }),
+      });
+      if (fbRes.ok) {
+        const fbData: any = await fbRes.json();
+        const fbText = fbData?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (fbText) return fbText;
+      }
+    }
     if (res.status >= 500 && attempt < 2) {
       con.warn(`[AI] Gemini transient error (attempt ${attempt}), retrying...`);
       await new Promise(r => setTimeout(r, 800));
@@ -175,7 +194,7 @@ async function _callAnthropic(systemPrompt: string, userMessage: string, attempt
       'anthropic-version': '2023-06-01',
     },
     body: JSON.stringify({
-      model: 'claude-3-5-haiku-20241022',
+      model: env.ANTHROPIC_MODEL || 'claude-haiku-4-5-20251001',
       max_tokens: 1400,
       system: systemPrompt,
       messages: [{ role: 'user', content: userMessage }],
@@ -305,34 +324,46 @@ ${contextBlock}`;
   const hasAnthropic = !!getAnthropicKey();
   if (!hasEmergent && !hasGemini && !hasAnthropic) throw new Error('NO_PROVIDER');
 
+  const providers: { name: string; run: () => Promise<string> }[] = [];
+  if (hasEmergent) {
+    providers.push({
+      name: providers.length ? 'emergent-fallback' : 'emergent',
+      run: () => _callEmergent(augmentedSystem, userMessage, { images: opts.images, jsonMode: !opts.images?.length }),
+    });
+  }
+  if (hasGemini && !opts.images?.length) {
+    providers.push({
+      name: providers.length ? 'gemini-fallback' : 'gemini',
+      run: () => _callGemini(augmentedSystem, userMessage),
+    });
+  }
+  if (hasAnthropic && !opts.images?.length) {
+    providers.push({
+      name: providers.length ? 'anthropic-fallback' : 'anthropic',
+      run: () => _callAnthropic(augmentedSystem, userMessage),
+    });
+  }
+
   let text = '';
   let source = '';
-  try {
-    if (hasEmergent) {
-      text = await _callEmergent(augmentedSystem, userMessage, { images: opts.images, jsonMode: !opts.images?.length });
-      source = 'emergent';
-    } else if (hasGemini) {
-      text = await _callGemini(augmentedSystem, userMessage);
-      source = 'gemini';
-    } else {
-      text = await _callAnthropic(augmentedSystem, userMessage);
-      source = 'anthropic';
+  const failureCodes: string[] = [];
+  for (const p of providers) {
+    try {
+      text = await p.run();
+      source = p.name;
+      con.log(`[AI-Structured] ${p.name} OK`);
+      break;
+    } catch (err: any) {
+      const msg = String(err?.message || 'error');
+      const codeMatch = msg.match(/\b([45]\d\d)\b/);
+      failureCodes.push(`${p.name.replace('-fallback', '')}:${codeMatch ? codeMatch[1] : 'err'}`);
+      con.error(`[AI-Structured] ${p.name} failed:`, msg);
     }
-  } catch (primaryErr: any) {
-    con.error('[AI-Structured] primary failed:', primaryErr.message);
-    // one alternative attempt with the next provider we have
-    if (hasEmergent && hasGemini) {
-      try { text = await _callGemini(augmentedSystem, userMessage); source = 'gemini-fallback'; }
-      catch (e2: any) {
-        if (hasAnthropic) { text = await _callAnthropic(augmentedSystem, userMessage); source = 'anthropic-fallback'; }
-        else throw primaryErr;
-      }
-    } else if ((hasEmergent || hasGemini) && hasAnthropic) {
-      text = await _callAnthropic(augmentedSystem, userMessage);
-      source = 'anthropic-fallback';
-    } else {
-      throw primaryErr;
-    }
+  }
+  if (!text) {
+    const aggErr: any = new Error(`ALL_PROVIDERS_FAILED (${failureCodes.join(', ')})`);
+    aggErr.errorCodes = failureCodes;
+    throw aggErr;
   }
 
   const payload = parseAIJson(text);

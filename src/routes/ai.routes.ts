@@ -168,7 +168,12 @@ router.post('/vastu-analysis', upload.array('images', 4), async (req: Request, r
           consultationCTA: settings.showConsultationCTA ? settings.ctaText : undefined,
           confidence: 'low',
         },
-        meta: { source: 'provider-failure', sessionId, hasImages: images.length > 0 },
+        meta: {
+          source: 'provider-failure',
+          errorCodes: Array.isArray(aiErr?.errorCodes) ? aiErr.errorCodes : undefined,
+          sessionId,
+          hasImages: images.length > 0,
+        },
       });
     }
   } catch (error: any) {
