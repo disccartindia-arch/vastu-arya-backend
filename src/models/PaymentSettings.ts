@@ -24,8 +24,8 @@ const PaymentSettingsSchema = new Schema<IPaymentSettings>({
   primaryUPI:      { type: String, default: 'aryavartguna@ybl' },
   fallbackUPI:     { type: String, default: 'vastuarya@ybl' },
   payeeName:       { type: String, default: 'Vastu Arya' },
-  upiEnabled:      { type: Boolean, default: true },
-  fallbackEnabled: { type: Boolean, default: true },
+  upiEnabled:      { type: Boolean, default: false },
+  fallbackEnabled: { type: Boolean, default: false },
   razorpayEnabled: { type: Boolean, default: true },
   codEnabled:      { type: Boolean, default: false },
 }, { timestamps: true });

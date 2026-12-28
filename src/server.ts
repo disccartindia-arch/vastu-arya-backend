@@ -54,8 +54,6 @@ import contentRoutes from './routes/content.routes';
 import aiRoutes from './routes/ai.routes';
 import aiSettingsRoutes from './routes/aiSettings.routes';
 import productGeneratorRoutes from './routes/productGenerator.routes';
-import upiPaymentRoutes from './routes/upiPayment.routes';
-import adminUpiPaymentsRoutes from './routes/adminUpiPayments.routes';
 import leadRoutes from './routes/lead.routes';
 import adminLeadsRoutes from './routes/adminLeads.routes';
 import bookingStatusRoutes from './routes/bookingStatus.routes';
@@ -135,7 +133,6 @@ app.use('/api/bookings/status', bookingStatusRoutes);
 app.use('/api/account/claim', accountClaimRoutes); // NEW
 app.use('/api/account', accountRoutes);             // NEW
 app.use('/api/admin/customers', adminCustomerLookupRoutes); // NEW
-app.use('/api/admin/upi-payments', adminUpiPaymentsRoutes);
 app.use('/api/admin/leads', adminLeadsRoutes);
 
 app.use('/api/auth', authRoutes);
@@ -157,8 +154,6 @@ app.use('/api/content', contentRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/ai-settings', aiSettingsRoutes);
 app.use('/api/product-generator', productGeneratorRoutes);
-
-app.use('/api/payment/upi', upiPaymentRoutes);
 
 app.use('/api/leads', leadRoutes);
 app.use('/api/notifications', notificationRoutes);
