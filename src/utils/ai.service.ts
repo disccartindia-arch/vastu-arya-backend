@@ -136,49 +136,42 @@ async function _callEmergent(
 async function _callGemini(systemPrompt: string, userMessage: string, attempt = 1): Promise<string> {
   const apiKey = getGeminiKey();
   if (!apiKey) throw new Error('Gemini key not configured');
-  const model = env.GEMINI_MODEL || 'gemini-2.0-flash';
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: userMessage }] }],
-      systemInstruction: { parts: [{ text: systemPrompt }] },
-      generationConfig: { temperature: 0.7, maxOutputTokens: 1400 },
-    }),
-  });
-  if (!res.ok) {
+  const candidates = env.GEMINI_MODEL
+    ? [env.GEMINI_MODEL]
+    : ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite', 'gemini-flash-latest'];
+  let lastErr = '';
+  for (const model of candidates) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: userMessage }] }],
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        generationConfig: { temperature: 0.7, maxOutputTokens: 1400 },
+      }),
+    });
+    if (res.ok) {
+      const data: any = await res.json();
+      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (text) return text;
+      lastErr = `Gemini (${model}): empty response`;
+      continue;
+    }
     const err: any = await res.json().catch(() => ({}));
-    const msg = `Gemini ${res.status}: ${err?.error?.message || res.statusText}`;
-    if (res.status === 404 && !env.GEMINI_MODEL && model === 'gemini-2.0-flash' && attempt === 1) {
-      con.warn('[AI] gemini-2.0-flash returned 404, trying gemini-2.5-flash...');
-      const fbUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
-      const fbRes = await fetch(fbUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: userMessage }] }],
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          generationConfig: { temperature: 0.7, maxOutputTokens: 1400 },
-        }),
-      });
-      if (fbRes.ok) {
-        const fbData: any = await fbRes.json();
-        const fbText = fbData?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (fbText) return fbText;
-      }
+    lastErr = `Gemini ${res.status} (${model}): ${err?.error?.message || res.statusText}`;
+    if (res.status === 404) {
+      con.warn(`[AI] ${model} returned 404, trying next Gemini model...`);
+      continue;
     }
     if (res.status >= 500 && attempt < 2) {
       con.warn(`[AI] Gemini transient error (attempt ${attempt}), retrying...`);
       await new Promise(r => setTimeout(r, 800));
       return _callGemini(systemPrompt, userMessage, attempt + 1);
     }
-    throw new Error(msg);
+    throw new Error(lastErr);
   }
-  const data: any = await res.json();
-  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!text) throw new Error('Gemini returned empty response');
-  return text;
+  throw new Error(lastErr || 'Gemini: no working model found');
 }
 
 // ── Direct Anthropic fallback (unchanged from prior round) ───────────
@@ -344,6 +337,16 @@ ${contextBlock}`;
     });
   }
 
+function classifyProviderError(msg: string): string {
+  const lower = msg.toLowerCase();
+  if (/credit balance|insufficient|billing|quota|exceeded|payment required/.test(lower)) return 'billing_or_quota';
+  if (/invalid.*key|unauthorized|authentication|api_key_invalid|401/.test(lower)) return 'invalid_key';
+  if (/not found|not supported|does not exist|retired|deprecated|404/.test(lower)) return 'model_not_found';
+  if (/rate limit|too many|429/.test(lower)) return 'rate_limited';
+  if (/model/.test(lower) && /invalid|400/.test(lower)) return 'invalid_model';
+  return 'provider_error';
+}
+
   let text = '';
   let source = '';
   const failureCodes: string[] = [];
@@ -356,7 +359,8 @@ ${contextBlock}`;
     } catch (err: any) {
       const msg = String(err?.message || 'error');
       const codeMatch = msg.match(/\b([45]\d\d)\b/);
-      failureCodes.push(`${p.name.replace('-fallback', '')}:${codeMatch ? codeMatch[1] : 'err'}`);
+      const reason = classifyProviderError(msg);
+      failureCodes.push(`${p.name.replace('-fallback', '')}:${codeMatch ? codeMatch[1] : 'err'}:${reason}`);
       con.error(`[AI-Structured] ${p.name} failed:`, msg);
     }
   }
